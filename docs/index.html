@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#153f34">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Finance – Meine Finanzen</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand"><img src="./icons/icon-192.png" alt="" width="44" height="44"><div><p class="brand-name">Finance</p><p class="subtitle">Mein Haushaltsbuch</p></div></div>
+      <button id="settings-button" class="icon-button" type="button" aria-label="Einstellungen und Backup" title="Einstellungen und Backup"><span aria-hidden="true">⚙</span></button>
+    </header>
+    <p id="storage-error" class="error" role="alert" hidden></p>
+    <section class="balance-card" aria-label="Finanzübersicht">
+      <div class="balance-label"><span>Gesamtsaldo</span><span class="local-status"><span class="dot"></span><span id="connection-status">Lokal gespeichert</span></span></div>
+      <h1 id="balance">0,00 €</h1>
+      <div class="totals">
+        <div><p><span class="trend">↙</span> Einnahmen</p><strong id="income">0,00 €</strong></div>
+        <div><p><span class="trend expense-trend">↗</span> Ausgaben</p><strong id="expense">0,00 €</strong></div>
+      </div>
+    </section>
+    <button class="primary new-booking" id="new-button" type="button" disabled><span class="plus">+</span> Neue Buchung</button>
+    <section class="ledger" aria-labelledby="ledger-heading">
+      <div class="section-header"><h2 id="ledger-heading">Buchungen</h2><span id="count" class="subtitle">0 Buchungen</span></div>
+      <div class="filters">
+        <label class="sr-only" for="search">Buchungen suchen</label>
+        <div class="search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Beschreibung oder ID suchen" autocomplete="off"></div>
+        <label class="sr-only" for="type-filter">Buchungsart filtern</label>
+        <select id="type-filter"><option value="all">Alle</option><option value="income">Einnahmen</option><option value="expense">Ausgaben</option></select>
+      </div>
+      <div id="bookings" aria-live="polite"></div>
+    </section>
+    <footer><span>Deine Finanzen bleiben auf deinem Gerät.</span></footer>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-heading">
+    <form id="booking-form">
+      <div class="dialog-header"><h2 id="editor-heading">Neue Buchung</h2><button class="icon-button close-dialog" type="button" aria-label="Schließen">×</button></div>
+      <fieldset class="segmented">
+        <legend class="sr-only">Buchungsart</legend>
+        <label><input type="radio" name="flow" value="expense" checked><span>↗ Ausgabe</span></label>
+        <label><input type="radio" name="flow" value="income"><span>↙ Einnahme</span></label>
+      </fieldset>
+      <label class="field-label" for="amount">Betrag</label>
+      <div class="amount-field"><input id="amount" name="amount" inputmode="decimal" type="text" placeholder="0,00" maxlength="13" required autocomplete="off"><span>EUR</span></div>
+      <label class="field-label" for="date">Datum</label>
+      <input id="date" name="date" type="date" required>
+      <label class="field-label" for="note">Beschreibung</label>
+      <textarea id="note" name="note" rows="3" maxlength="2000" placeholder="Wofür war die Buchung?"></textarea>
+      <div class="field-label">Belege</div>
+      <div id="draft-receipts" class="attachment-list"></div>
+      <label class="file-button" for="receipt-input"><span aria-hidden="true">＋</span> Fotos oder PDF hinzufügen</label>
+      <input class="sr-only" id="receipt-input" type="file" accept="image/*,application/pdf,.pdf" multiple>
+      <p class="hint">Mehrere Dateien möglich, bis zu 20 MB pro Beleg.</p>
+      <p id="editor-error" class="error" role="alert" hidden></p>
+      <button class="primary" id="save-button" type="submit">Buchung speichern</button>
+      <button id="delete-button" class="danger text-button" type="button" hidden>Buchung löschen</button>
+    </form>
+  </dialog>
+  <dialog id="detail" aria-labelledby="detail-heading">
+    <div class="dialog-header"><h2 id="detail-heading">Buchungsdetails</h2><button class="icon-button close-dialog" type="button" aria-label="Schließen">×</button></div>
+    <p id="detail-type" class="subtitle"></p>
+    <p id="detail-amount" class="detail-amount"></p>
+    <p id="detail-date" class="subtitle"></p>
+    <div class="detail-block"><h3>Beschreibung</h3><p id="detail-note" class="multiline"></p></div>
+    <div class="detail-block"><h3>Belege</h3><div id="detail-receipts" class="attachment-list"></div></div>
+    <div class="detail-block"><h3>Buchungs-ID</h3><code id="detail-id"></code><button id="copy-id" class="secondary" type="button">ID kopieren</button></div>
+    <button id="edit-button" class="primary" type="button">Buchung bearbeiten</button>
+  </dialog>
+  <dialog id="settings" aria-labelledby="settings-heading">
+    <div class="dialog-header"><h2 id="settings-heading">Einstellungen</h2><button class="icon-button close-dialog" type="button" aria-label="Schließen">×</button></div>
+    <div class="detail-block">
+      <h3>Backup</h3>
+      <p>Exportiere deine Buchungen einschließlich aller Belege. Ein Import fügt fehlende Buchungen anhand ihrer IDs hinzu.</p>
+      <button id="export-button" class="secondary" type="button">Backup exportieren</button>
+      <label class="file-button" for="backup-input">Backup importieren</label>
+      <input class="sr-only" id="backup-input" type="file" accept="application/json,.json">
+      <p class="hint">Backups enthalten deine persönlichen Finanzdaten im Klartext. Bewahre sie sicher auf.</p>
+      <p id="backup-status" role="status" hidden></p>
+    </div>
+    <div class="detail-block">
+      <h3>Auf dem iPhone installieren</h3>
+      <ol><li>Diese Seite in Safari öffnen.</li><li>Auf Teilen tippen.</li><li>„Zum Home-Bildschirm“ auswählen und als Web-App öffnen.</li></ol>
+      <p id="offline-status" class="hint">Offline-Verfügbarkeit wird vorbereitet.</p>
+    </div>
+    <div class="detail-block"><h3>Datenspeicherung</h3><p>Die App speichert Buchungen und Belege lokal in diesem Browser bzw. in der installierten Web-App. Beim Löschen von Website-Daten können sie verloren gehen. Erstelle regelmäßig ein Backup.</p></div>
+  </dialog>
+  <dialog id="preview" aria-labelledby="preview-title">
+    <div class="dialog-header"><h2 id="preview-title">Beleg</h2><button class="icon-button close-dialog" type="button" aria-label="Schließen">×</button></div>
+    <div id="preview-content"></div>
+    <a id="download-receipt" class="secondary" download>Beleg sichern</a>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

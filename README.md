@@ -1,5 +1,23 @@
 # finance
 
+## Web-App für das iPhone (PWA)
+
+[Finance öffnen](https://n03alex.github.io/finance/)
+
+Die Web-App erfasst Einnahmen und Ausgaben, Berechnungen in Euro, Beschreibungen, Datum, eindeutige Buchungs-IDs sowie Bilder und PDF-Belege. Buchungen lassen sich suchen, bearbeiten und löschen. Die App speichert Daten einschließlich Belegen über IndexedDB auf dem Gerät. Sie funktioniert nach dem ersten vollständigen Laden auch offline. Ein JSON-Backup exportiert alle Buchungen einschließlich Belegen und kann auf einem anderen Gerät importiert werden. Beim Import bleiben vorhandene Buchungen mit derselben ID erhalten.
+
+### Installation
+
+Öffne die veröffentlichte App in Safari auf dem iPhone. Wähle im Teilen-Menü **Zum Home-Bildschirm hinzufügen** und gegebenenfalls **Als Web-App öffnen**. Starte die App über das neue Symbol. Lege deine erste Buchung in der installierten App an.
+
+Die App hat keinen Server für persönliche Finanzdaten. Backups enthalten die Buchungsdaten und Belege unverschlüsselt; bewahre sie sicher auf. Website-Daten und installierte Web-Apps können gelöscht werden. Exportiere regelmäßig ein Backup.
+
+### GitHub Pages
+
+Unter **Settings → Pages** die Veröffentlichungsquelle **Deploy from a branch**, Branch **main** und Ordner **/docs** wählen. Die PWA enthält keine externen Abhängigkeiten und nutzt relative URLs. Bei Änderungen am App-Code sollte die Cache-Version in `docs/sw.js` erhöht werden. Lokal lässt sie sich über einen HTTP-Server testen, z. B. `python3 -m http.server 8000` und dann die Seite `http://localhost:8000/docs/`.
+
+## Native SwiftUI-App
+
 Ein persönliches Haushaltsbuch für das iPhone ab iOS 17. Die deutschsprachige SwiftUI-App führt Einnahmen und Ausgaben in Euro und zeigt den Saldo über alle erfassten Buchungen. Sie funktioniert offline. Buchungen und importierte Belege werden im App-Speicher des Geräts gespeichert.
 
 ## Auf dem iPhone starten
