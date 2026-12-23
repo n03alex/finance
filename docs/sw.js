@@ -1,4 +1,4 @@
-const CACHE = 'finance-pwa-v2';
+const CACHE = 'finance-pwa-v3';
 const ASSETS = ['./', './index.html', './style.css', './app.js', './ledger.js',
   './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 

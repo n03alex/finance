@@ -1,5 +1,5 @@
 import { openLedger, getBookings, saveBooking, deleteBooking, parseCents, money, amountInput,
-  formatDate, localDate, makeReceipt, exportBackup, importBackup } from './ledger.js';
+  formatDate, localDate, makeReceipt, receiptBlob, exportBackup, importBackup } from './ledger.js';
 
 const $ = id => document.getElementById(id);
 const editor = $('editor');
@@ -150,7 +150,7 @@ function showDetail(entry) {
 
 function showReceipt(receipt) {
   if (previewURL) URL.revokeObjectURL(previewURL);
-  previewURL = URL.createObjectURL(receipt.data);
+  previewURL = URL.createObjectURL(receiptBlob(receipt));
   $('preview-title').textContent = receipt.name;
   const content = $('preview-content');
   content.replaceChildren();
@@ -202,15 +202,20 @@ document.querySelectorAll('.close-dialog').forEach(button => button.addEventList
 editor.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
 settings.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
 
-$('receipt-input').addEventListener('change', event => {
-  const errors = [];
-  for (const file of event.target.files) {
-    try { draftReceipts.push(makeReceipt(file)); }
-    catch (error) { errors.push(error.message); }
-  }
+$('receipt-input').addEventListener('change', async event => {
+  const files = Array.from(event.target.files);
   event.target.value = '';
-  renderAttachments($('draft-receipts'), draftReceipts, true);
-  status($('editor-error'), errors.join(' '), true);
+  if (busy || !files.length) return;
+  setBusy(true);
+  const errors = [];
+  try {
+    for (const file of files) {
+      try { draftReceipts.push(await makeReceipt(file)); }
+      catch (error) { errors.push(error.message); }
+    }
+    renderAttachments($('draft-receipts'), draftReceipts, true);
+    status($('editor-error'), errors.join(' '), true);
+  } finally { setBusy(false); }
 });
 
 async function saveEntry(event) {

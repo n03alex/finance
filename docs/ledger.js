@@ -49,11 +49,15 @@ function receiptType(name, type) {
   return mimeTypes[name.split('.').at(-1).toLowerCase()];
 }
 
-export function makeReceipt(file) {
+export async function makeReceipt(file) {
   const type = receiptType(file.name, file.type);
   if (!type) throw new Error(`${file.name}: Bitte ein Bild oder PDF auswählen.`);
   if (file.size === 0 || file.size > MAX_RECEIPT_BYTES) throw new Error(`${file.name}: Belege müssen zwischen 1 Byte und 20 MB groß sein.`);
-  return { id: crypto.randomUUID(), name: file.name, type, data: file.slice(0, file.size, type) };
+  return { id: crypto.randomUUID(), name: file.name, type, data: await file.arrayBuffer() };
+}
+
+export function receiptBlob(receipt) {
+  return new Blob([receipt.data], { type: receipt.type });
 }
 
 function requestResult(request) {
@@ -143,7 +147,7 @@ export async function exportBackup(db) {
     const receipts = [];
     for (const receipt of entry.receipts) {
       const { data, ...metadata } = receipt;
-      receipts.push({ ...metadata, base64: await blobBase64(data) });
+      receipts.push({ ...metadata, base64: await blobBase64(receiptBlob(receipt)) });
     }
     bookings.push({ ...entry, receipts });
   }
@@ -173,7 +177,7 @@ function decodeBackup(document) {
       try { bytes = Uint8Array.from(atob(receipt.base64), char => char.charCodeAt(0)); }
       catch { throw new Error('Das Backup enthält beschädigte Belegdaten.'); }
       if (!bytes.length || bytes.length > MAX_RECEIPT_BYTES) throw new Error('Ungültige Beleggröße im Backup.');
-      return { id: receipt.id.toLowerCase(), name: receipt.name, type: receipt.type, data: new Blob([bytes], { type: receipt.type }) };
+      return { id: receipt.id.toLowerCase(), name: receipt.name, type: receipt.type, data: bytes.buffer };
     });
     return { id: entry.id.toLowerCase(), flow: entry.flow, cents: entry.cents, date: entry.date,
       note: entry.note, receipts, revision: crypto.randomUUID() };
