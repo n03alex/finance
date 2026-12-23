@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { setTimeout } from 'node:timers/promises';
 import { chromium, webkit } from 'playwright';
 import { parseCents, money, amountInput } from '../docs/ledger.js';
 
@@ -12,9 +15,18 @@ for (const input of ['0', '1,234', '-2', '1.000,00', '10000000000', 'abc', '']) 
 assert.equal(money(-1250n), '−12,50 €');
 assert.equal(amountInput(12345), '123,45');
 
+const url = 'http://127.0.0.1:8000/docs/';
 for (const [name, engine] of [['Chromium', chromium], ['WebKit', webkit]]) {
-  const browser = await engine.launch();
+  const server = spawn('python3', ['-m', 'http.server', '8000', '--bind', '127.0.0.1'], { stdio: 'ignore' });
+  let browser;
   try {
+    let ready = false;
+    for (let i = 0; i < 30; i++) {
+      try { if ((await fetch(url)).ok) { ready = true; break; } }
+      catch { await setTimeout(200); }
+    }
+    assert(ready, 'Test server did not start');
+    browser = await engine.launch();
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       deviceScaleFactor: 2,
@@ -25,7 +37,7 @@ for (const [name, engine] of [['Chromium', chromium], ['WebKit', webkit]]) {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto('http://127.0.0.1:8000/docs/');
+    await page.goto(url);
     const newBooking = () => page.locator('#new-button').click();
     const save = () => page.locator('#save-button').click();
     const supermarket = page.getByRole('button', { name: /Supermarkt/ });
@@ -95,7 +107,13 @@ for (const [name, engine] of [['Chromium', chromium], ['WebKit', webkit]]) {
 
     // The app shell must reload from the service worker and the records from IndexedDB.
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-    await context.setOffline(true);
+    // WebKit's Playwright offline emulation also blocks service-worker responses.
+    // Instead stop the actual origin server, so both browsers must use their offline cache.
+    const stopped = once(server, 'exit');
+    server.kill();
+    await stopped;
+    await assert.rejects(fetch(url));
+    if (name === 'Chromium') await context.setOffline(true);
     await page.reload();
     await supermarket.waitFor();
     await balance('240,00 €');
@@ -123,6 +141,11 @@ for (const [name, engine] of [['Chromium', chromium], ['WebKit', webkit]]) {
     console.log(name + ': Buchungen, Saldo, IDs, Belege, Offline-Modus und Backup geprüft.');
     await context.close();
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
+    if (server.exitCode === null && server.signalCode === null) {
+      const stopped = once(server, 'exit');
+      server.kill();
+      await stopped;
+    }
   }
 }
