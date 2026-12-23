@@ -1,0 +1,16 @@
+name: iOS
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: iPhone-App für Simulator bauen
+        run: xcodebuild -project Finance.xcodeproj -scheme Finance -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Buchungen und Belege prüfen
+        run: |
+          xcrun swiftc -target "$(uname -m)-apple-macos14.0" App/Ledger.swift Tests/LedgerChecks.swift -o "$RUNNER_TEMP/ledger-checks"
+          "$RUNNER_TEMP/ledger-checks"
