@@ -1,0 +1,37 @@
+name: Web-App
+on:
+  push:
+    paths:
+      - 'docs/**'
+      - 'Tests/WebChecks.mjs'
+      - '.github/workflows/web-check.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'Tests/WebChecks.mjs'
+      - '.github/workflows/web-check.yml'
+permissions:
+  contents: read
+jobs:
+  browser-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Playwright einrichten
+        run: |
+          npm install --no-save --no-package-lock playwright@1.62.1
+          npx playwright install --with-deps chromium webkit
+      - name: Web-App im mobilen Browser prüfen
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          for i in {1..20}; do
+            if curl -fsS http://127.0.0.1:8000/docs/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node Tests/WebChecks.mjs
