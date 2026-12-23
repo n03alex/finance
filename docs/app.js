@@ -213,7 +213,7 @@ $('receipt-input').addEventListener('change', event => {
   status($('editor-error'), errors.join(' '), true);
 });
 
-$('booking-form').addEventListener('submit', async event => {
+async function saveEntry(event) {
   event.preventDefault();
   if (busy) return;
   const cents = parseCents($('amount').value);
@@ -227,14 +227,14 @@ $('booking-form').addEventListener('submit', async event => {
     status($('editor-error'), 'Bitte ein gültiges Datum eingeben.', true);
     return;
   }
-  const entry = {
-    id: editing?.id ?? crypto.randomUUID(),
-    revision: crypto.randomUUID(),
-    flow: $('booking-form').elements.flow.value,
-    cents, date, note: $('note').value.trim(), receipts: draftReceipts
-  };
   setBusy(true);
   try {
+    const entry = {
+      id: editing?.id ?? crypto.randomUUID(),
+      revision: crypto.randomUUID(),
+      flow: $('booking-form').querySelector('input[name="flow"]:checked').value,
+      cents, date, note: $('note').value.trim(), receipts: draftReceipts
+    };
     await saveBooking(db, entry, editing?.revision ?? null);
     editor.close();
     toast('Buchung gespeichert.');
@@ -243,7 +243,9 @@ $('booking-form').addEventListener('submit', async event => {
     if (editor.open) status($('editor-error'), error.message || 'Speichern fehlgeschlagen.', true);
     else status($('storage-error'), 'Buchung gespeichert. Bitte lade die Übersicht erneut.', true);
   } finally { setBusy(false); }
-});
+}
+$('save-button').addEventListener('click', saveEntry);
+$('booking-form').addEventListener('submit', saveEntry);
 
 $('edit-button').addEventListener('click', () => {
   const entry = selected;

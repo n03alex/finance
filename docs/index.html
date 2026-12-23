@@ -43,7 +43,7 @@
     <footer><span>Deine Finanzen bleiben auf deinem Gerät.</span></footer>
   </main>
   <dialog id="editor" aria-labelledby="editor-heading">
-    <form id="booking-form">
+    <form id="booking-form" method="dialog">
       <div class="dialog-header"><h2 id="editor-heading">Neue Buchung</h2><button class="icon-button close-dialog" type="button" aria-label="Schließen">×</button></div>
       <fieldset class="segmented">
         <legend class="sr-only">Buchungsart</legend>
@@ -62,7 +62,7 @@
       <input class="sr-only" id="receipt-input" type="file" accept="image/*,application/pdf,.pdf" multiple>
       <p class="hint">Mehrere Dateien möglich, bis zu 20 MB pro Beleg.</p>
       <p id="editor-error" class="error" role="alert" hidden></p>
-      <button class="primary" id="save-button" type="submit">Buchung speichern</button>
+      <button class="primary" id="save-button" type="button">Buchung speichern</button>
       <button id="delete-button" class="danger text-button" type="button" hidden>Buchung löschen</button>
     </form>
   </dialog>
