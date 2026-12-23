@@ -42,8 +42,20 @@ for (const [name, engine] of [['Chromium', chromium], ['WebKit', webkit]]) {
       { name: 'Beleg.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 Testbeleg') }
     ]);
     await save();
-    await supermarket.waitFor();
-    await balance('−12,50 €');
+    try {
+      await supermarket.waitFor({ timeout: 10000 });
+      await balance('−12,50 €');
+    } catch (error) {
+      console.error(name, 'First save diagnostics', await page.locator('body').innerText(), errors);
+      console.error(await page.evaluate(() => ({
+        formValid: document.querySelector('#booking-form').checkValidity(),
+        date: document.querySelector('#date').value,
+        amount: document.querySelector('#amount').value,
+        editorOpen: document.querySelector('#editor').open,
+        editorError: document.querySelector('#editor-error').textContent
+      })));
+      throw error;
+    }
 
     await newBooking();
     await page.locator('input[value="income"]').check();
