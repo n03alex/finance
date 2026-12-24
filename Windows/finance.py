@@ -528,7 +528,7 @@ def self_test(output):
             assert ledger.import_backup(path / "backup.json") == (1, 0)
             assert ledger.get(booking.id).cents == 1250
             ledger.close()
-        Path(output).write_text("ok", encoding="utf-8")
+        Path(output).write_text(f"ok; Python {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}; SQLite {sqlite3.sqlite_version}", encoding="utf-8")
         return 0
     except Exception as exc:
         Path(output).write_text(f"error: {exc!r}", encoding="utf-8")

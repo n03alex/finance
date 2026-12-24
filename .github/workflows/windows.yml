@@ -27,8 +27,15 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
-          python-version: '3.12'
+          python-version: '3.14.11'
           architecture: x64
+      - name: Aktuelle native SQLite-Laufzeit verifizieren
+        shell: pwsh
+        run: |
+          python Windows/update_sqlite.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "import sys,sqlite3; print(sys.version); print('SQLite', sqlite3.sqlite_version); assert sqlite3.sqlite_version == '3.55.0'"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Ledger, Backups, Belege und Sicherheit testen
         run: python -m unittest discover -s Windows/tests -p 'test_*.py' -v
       - name: Windows-Oberfläche testen
@@ -46,7 +53,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $buildPython -m pip freeze --all | Set-Content -Path build-dependencies.txt -Encoding utf8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $buildPython -c "import sys,sqlite3; print(sys.version); print('SQLite', sqlite3.sqlite_version)"
+          & $buildPython -c "import sys,sqlite3; print(sys.version); print('SQLite', sqlite3.sqlite_version); assert sqlite3.sqlite_version == '3.55.0'"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install --upgrade pip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install --only-binary=:all: pip-audit==2.10.1
@@ -67,7 +75,7 @@ jobs:
         run: |
           $result = Join-Path $env:RUNNER_TEMP 'finance-self-test.txt'
           $process = Start-Process -FilePath (Resolve-Path dist/Finance.exe) -ArgumentList "--self-test `"$result`"" -Wait -PassThru
-          if ($process.ExitCode -ne 0 -or !(Test-Path $result) -or (Get-Content $result -Raw) -ne 'ok') { throw 'EXE-Selbsttest fehlgeschlagen' }
+          if ($process.ExitCode -ne 0 -or !(Test-Path $result) -or (Get-Content $result -Raw) -ne 'ok; Python 3.14.11; SQLite 3.55.0') { throw 'EXE-Selbsttest fehlgeschlagen' }
           New-Item -ItemType Directory -Force package | Out-Null
           Copy-Item dist/Finance.exe package/
           Copy-Item Windows/START.txt package/
