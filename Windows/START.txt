@@ -1,0 +1,21 @@
+Finance – Mein Haushaltsbuch für Windows
+=======================================
+
+1. Entpacke die heruntergeladene ZIP-Datei vollständig.
+2. Öffne Finance.exe. Die Datei enthält die benötigte Python-Laufzeit.
+   Es ist kein Installer, kein Administratorzugang und kein Konto nötig.
+3. Buchungen und Belege bleiben lokal im Windows-Benutzerprofil unter
+   %LOCALAPPDATA%\Finance\finance.sqlite3.
+
+Die EXE ist für 64-Bit-Windows (x64) gebaut und nicht digital signiert.
+Windows kann deshalb beim ersten Start eine Sicherheitswarnung anzeigen.
+Prüfe, dass die Datei direkt aus deinem Finance-GitHub-Repository stammt.
+
+Ein vorhandenes Finance-JSON-Backup aus der Web-App lässt sich über
+"Backup importieren" übernehmen. Bestehende Buchungs-IDs werden nicht
+überschrieben. Regelmäßig ein Backup exportieren: Die Datenbank und Backups
+sind nicht zusätzlich durch ein App-Passwort verschlüsselt. Belege lassen
+sich im zugeordneten lokalen Windows-Programm öffnen.
+
+Für ein Update Finance schließen, die neue EXE entpacken und die alte EXE
+ersetzen. Die Buchungen bleiben im separaten Datenordner erhalten.

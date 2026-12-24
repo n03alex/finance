@@ -2,3 +2,15 @@
 DerivedData/
 *.xcuserstate
 xcuserdata/
+
+# Windows desktop app build outputs and personal local data
+__pycache__/
+*.py[cod]
+*.sqlite3
+*.sqlite3-*
+*.spec
+/build/
+/dist/
+/package/
+/finance.ico
+Windows/self-test-result.txt

@@ -1,5 +1,32 @@
 # finance
 
+## Windows-App (empfohlen für Windows)
+
+**[Windows-Builds öffnen](https://github.com/n03alex/finance/actions/workflows/windows.yml)**
+
+Eine eigenständige deutschsprachige Desktop-App für Windows 10/11 (64 Bit, x64). Einnahmen und Ausgaben, Cent-genaue Euro-Beträge, Datum, Beschreibung, unveränderliche Buchungs-IDs, Suche, Monatsfilter, Bearbeiten/Löschen sowie mehrere Bilder und PDF-Belege (bis 20 MB je Datei). Die App benötigt nach dem Download kein Internet, kein Benutzerkonto und keine separat installierte Python-Laufzeit.
+
+### So startest du Finance
+
+1. Im GitHub-Reiter **Actions → Windows Finance** den jüngsten erfolgreichen Lauf öffnen.
+2. Unter **Artifacts** das Paket **Finance-Windows-x64** herunterladen und vollständig entpacken.
+3. `Finance.exe` starten. Ein Installer oder Administratorrechte sind nicht nötig. Die EXE ist nicht digital signiert; Windows kann deshalb eine Sicherheitswarnung anzeigen. Nur aus diesem Repository beziehen.
+
+Die App speichert Buchungen und Belege in `%LOCALAPPDATA%\\Finance\\finance.sqlite3`, getrennt von der EXE. Beim Update die App schließen und die EXE ersetzen. Daten und Backups sind nicht zusätzlich durch ein App-Passwort verschlüsselt. Sie werden nicht an GitHub gesendet. Beim Öffnen eines Belegs wird für das Standardprogramm eine temporäre Kopie erzeugt; beim normalen Schließen werden die temporären Dateien soweit möglich entfernt. 
+
+Über **Backup exportieren** alle Buchungen einschließlich Belegen als JSON sichern. Die Windows-App kann auch vorhandene Finance-JSON-Backups der Web-App importieren. Bestehende Buchungen mit identischer ID werden dabei nicht überschrieben; es gibt keine automatische Synchronisierung.
+
+### Windows-Entwicklung
+
+```powershell
+$env:PYTHONPATH = "Windows"
+python -m unittest discover -s Windows/tests -p 'test_*.py' -v
+python Windows/tests/ui_smoke.py
+python Windows/finance.py
+```
+
+Der Windows-Workflow prüft die Datenbank, Import/Export und die Oberfläche und verpackt die App mit PyInstaller zu einer portablen EXE. Anschließend wird die fertige EXE getestet. Die ZIP-Artefakte sind 30 Tage verfügbar; bei diesem öffentlichen Repository sind sie auch für andere angemeldete GitHub-Nutzer zugänglich. Sie enthalten ausschließlich die App, keine persönlichen Finanzeinträge. Der Workflow ist manuell erneut startbar.
+
 ## Web-App für das iPhone (PWA)
 
 [Finance öffnen](https://n03alex.github.io/finance/)
