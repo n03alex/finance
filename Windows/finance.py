@@ -12,7 +12,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from ledger import (Booking, Ledger, Receipt, EXTENSIONS, amount_input, default_database,
-                    money, new_id, parse_cents)
+                    money, new_id, parse_cents, validate_receipt, MAX_BOOKING_RECEIPT_BYTES)
 
 BG = "#eef2f4"
 WHITE = "#ffffff"
@@ -92,7 +92,7 @@ def safe_receipt_name(receipt):
     # Use a known, non-executable extension regardless of imported filename.
     stem = Path(receipt.name.replace("\\", "/")).stem
     stem = "".join(c if c.isalnum() or c in " -_" else "_" for c in stem).strip(" .")[:90] or "Beleg"
-    return stem + EXTENSIONS[receipt.type]
+    return "Beleg_" + stem + EXTENSIONS[receipt.type]
 
 
 class FinanceApp:
@@ -342,6 +342,7 @@ class FinanceApp:
 
     def open_receipt(self, receipt, parent):
         try:
+            receipt = validate_receipt(receipt)
             folder = Path(self.preview_temp.name) / new_id()
             folder.mkdir()
             path = folder / safe_receipt_name(receipt)
@@ -362,9 +363,7 @@ class FinanceApp:
         path = filedialog.asksaveasfilename(parent=self.root, initialfile=safe_receipt_name(item), defaultextension=EXTENSIONS[item.type])
         if path:
             try:
-                if Path(path).resolve() == self.ledger.path.resolve():
-                    raise ValueError("Die Datenbank darf nicht überschrieben werden.")
-                Path(path).write_bytes(item.data)
+                self.ledger.export_receipt(path, item)
                 self.status.set("Beleg gespeichert")
             except (OSError, ValueError) as exc:
                 error(self.root, exc)
@@ -457,7 +456,7 @@ class Editor:
         if original:
             self.note.insert("1.0", original.note)
         ttk.Label(container, text="Belege und Bilder", style="Panel.TLabel", font=(FONT, 10, "bold")).pack(anchor="w")
-        ttk.Label(container, text="Bilder und PDFs · bis 20 MB je Datei", style="Muted.TLabel").pack(anchor="w", pady=(3, 5))
+        ttk.Label(container, text="Bilder und PDFs · je 20 MB, insgesamt 100 MB", style="Muted.TLabel").pack(anchor="w", pady=(3, 5))
         box, self.files = list_widget(container, height=5)
         box.pack(fill="both", expand=True)
         self.files.bind("<Double-1>", lambda _: self.open_file())
@@ -478,7 +477,10 @@ class Editor:
         problems = []
         for path in paths:
             try:
-                self.receipts.append(Receipt.from_file(path))
+                receipt = Receipt.from_file(path)
+                if sum(len(r.data) for r in self.receipts) + len(receipt.data) > MAX_BOOKING_RECEIPT_BYTES:
+                    raise ValueError("Pro Buchung sind insgesamt höchstens 100 MB an Belegen erlaubt.")
+                self.receipts.append(receipt)
             except (OSError, ValueError) as exc:
                 problems.append(str(exc))
         self.draw_files()

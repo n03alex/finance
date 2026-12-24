@@ -7,13 +7,15 @@ from dataclasses import dataclass
 from datetime import date
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import sqlite3
 import tempfile
 import uuid
 
 MAX_RECEIPT_BYTES = 20_000_000
+MAX_BACKUP_BYTES = 256 * 1024 * 1024
+MAX_BOOKING_RECEIPT_BYTES = 100_000_000
 MAX_CENTS = 999_999_999_999
 MIME_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
               ".gif": "image/gif", ".webp": "image/webp", ".heic": "image/heic",
@@ -106,12 +108,42 @@ class Summary:
     receipt_count: int
 
 
+def receipt_matches_type(data: bytes, kind: str) -> bool:
+    """Basic signature validation only; this does not detect malicious document contents."""
+    if kind == "application/pdf":
+        return data.startswith(b"%PDF-")
+    if kind == "image/jpeg":
+        return data.startswith(b"\xff\xd8\xff")
+    if kind == "image/png":
+        return data.startswith(b"\x89PNG\r\n\x1a\n")
+    if kind == "image/gif":
+        return data.startswith((b"GIF87a", b"GIF89a"))
+    if kind == "image/webp":
+        return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    if kind == "image/tiff":
+        return data.startswith((b"II*\0", b"MM\0*", b"II+\0", b"MM\0+"))
+    if kind == "image/bmp":
+        return data.startswith(b"BM")
+    if kind in ("image/heic", "image/heif", "image/avif"):
+        if len(data) < 16 or data[4:8] != b"ftyp":
+            return False
+        size = int.from_bytes(data[:4], "big")
+        if not 16 <= size <= len(data) or size > 4096 or (size - 16) % 4:
+            return False
+        brands = {data[8:12], *(data[i:i+4] for i in range(16, size, 4))}
+        allowed = {b"avif", b"avis"} if kind == "image/avif" else {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs", b"mif1", b"msf1", b"heif", b"hevi"}
+        return bool(brands & allowed)
+    return False
+
+
 def validate_receipt(receipt: Receipt) -> Receipt:
     rid = normalize_id(receipt.id)
     if (not isinstance(receipt.name, str) or not receipt.name or "\0" in receipt.name
-            or text_length(receipt.name) > 1024 or receipt.type not in EXTENSIONS
+            or text_length(receipt.name) > 1024 or not isinstance(receipt.type, str) or receipt.type not in EXTENSIONS
             or not isinstance(receipt.data, bytes) or not 0 < len(receipt.data) <= MAX_RECEIPT_BYTES):
         raise ValueError("Ungültiger Beleg. Bilder und PDFs dürfen jeweils höchstens 20 MB groß sein.")
+    if not receipt_matches_type(receipt.data, receipt.type):
+        raise ValueError("Der Dateiinhalt stimmt nicht mit dem Bild- oder PDF-Format überein.")
     return Receipt(rid, receipt.name, receipt.type, receipt.data)
 
 
@@ -123,6 +155,8 @@ def validate_booking(booking: Booking) -> Booking:
     if not isinstance(booking.note, str) or "\0" in booking.note or text_length(booking.note) > 2000:
         raise ValueError("Die Beschreibung darf höchstens 2.000 Zeichen enthalten.")
     receipts = tuple(validate_receipt(r) for r in booking.receipts)
+    if sum(len(r.data) for r in receipts) > MAX_BOOKING_RECEIPT_BYTES:
+        raise ValueError("Pro Buchung sind insgesamt höchstens 100 MB an Belegen erlaubt.")
     if len({r.id for r in receipts}) != len(receipts):
         raise ValueError("Doppelte Beleg-ID.")
     return Booking(bid, booking.flow, booking.cents, day, booking.note, receipts, new_id())
@@ -141,6 +175,8 @@ class Ledger:
         self.db = sqlite3.connect(path, timeout=10)
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.execute("PRAGMA busy_timeout = 10000")
+        self.db.execute("PRAGMA secure_delete = ON")
+        self.db.execute("PRAGMA trusted_schema = OFF")
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS bookings (
             id TEXT PRIMARY KEY, flow TEXT NOT NULL CHECK(flow IN ('income','expense')),
@@ -208,38 +244,87 @@ class Ledger:
             if result.rowcount != 1:
                 raise ValueError("Die Buchung wurde inzwischen geändert. Bitte erneut öffnen.")
 
-    def export_backup(self, destination: str | Path):
-        with self.db:
-            self.db.execute("BEGIN")
-            records = []
-            for (bid,) in self.db.execute("SELECT id FROM bookings ORDER BY date, id").fetchall():
-                booking = self._get(bid)
-                records.append({"id": booking.id, "flow": booking.flow, "cents": booking.cents,
-                    "date": booking.date, "note": booking.note, "revision": booking.revision,
-                    "receipts": [{"id": r.id, "name": r.name, "type": r.type,
-                                  "base64": base64.b64encode(r.data).decode("ascii")} for r in booking.receipts]})
+    def _export_target(self, destination: str | Path) -> Path:
         target = Path(destination)
-        # Never leave a partial backup or overwrite a database with a failed export.
-        if target.resolve() == self.path.resolve():
-            raise ValueError("Bitte einen anderen Dateinamen als die Datenbank verwenden.")
+        # Guard the DB and its sidecars, including aliases and hard links.
+        protected = [self.path, *(Path(str(self.path) + suffix) for suffix in ("-journal", "-wal", "-shm"))]
+        if any(c in target.name for c in "<>:\\|?*\"") or any(ord(c) < 32 for c in target.name):
+            raise ValueError("Ungültiger Dateiname.")
+        if PureWindowsPath(target.name).is_reserved() or target.name.endswith((" ", ".")):
+            raise ValueError("Dieser Dateiname ist unter Windows reserviert.")
+        if target.is_symlink():
+            raise ValueError("Bitte keine symbolische Verknüpfung als Speicherziel auswählen.")
+        for item in protected:
+            if target.resolve() == item.resolve() or (target.exists() and item.exists() and os.path.samefile(target, item)):
+                raise ValueError("Die Datenbank und ihre Hilfsdateien dürfen nicht überschrieben werden.")
+        return target
+
+    def _atomic_export(self, destination: str | Path, writer):
+        target = self._export_target(destination)
         temp_name = None
         try:
-            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False) as temp:
+            with tempfile.NamedTemporaryFile(mode="wb", dir=target.parent, delete=False) as temp:
                 temp_name = temp.name
-                json.dump({"format": "finance-backup", "version": 1, "bookings": records}, temp, ensure_ascii=False)
+                writer(temp)
                 temp.flush()
                 os.fsync(temp.fileno())
+            # Never truncate another file through an alias; replace only the chosen name.
+            self._export_target(target)
             os.replace(temp_name, target)
         finally:
             if temp_name and os.path.exists(temp_name):
                 os.unlink(temp_name)
 
+    def export_receipt(self, destination: str | Path, receipt: Receipt):
+        receipt = validate_receipt(receipt)
+        if MIME_TYPES.get(Path(destination).suffix.lower()) != receipt.type:
+            raise ValueError("Bitte die ursprüngliche Bild- oder PDF-Dateiendung beibehalten.")
+        self._atomic_export(destination, lambda stream: stream.write(receipt.data))
+
+    def export_backup(self, destination: str | Path):
+        def writer(stream):
+            def write(data: bytes):
+                if stream.tell() + len(data) > MAX_BACKUP_BYTES:
+                    raise ValueError("Das JSON-Backup überschreitet 256 MiB. Datenbank separat sichern.")
+                stream.write(data)
+            with self.db:
+                self.db.execute("BEGIN")
+                write(b'{"format":"finance-backup","version":1,"bookings":[')
+                for index, (bid,) in enumerate(self.db.execute("SELECT id FROM bookings ORDER BY date, id")):
+                    booking = self._get(bid)
+                    record = {"id": booking.id, "flow": booking.flow, "cents": booking.cents,
+                        "date": booking.date, "note": booking.note, "revision": booking.revision,
+                        "receipts": [{"id": r.id, "name": r.name, "type": r.type,
+                                      "base64": base64.b64encode(r.data).decode("ascii")} for r in booking.receipts]}
+                    if index:
+                        write(b",")
+                    for chunk in json.JSONEncoder(ensure_ascii=False, separators=(",", ":")).iterencode(record):
+                        write(chunk.encode("utf-8"))
+                write(b"]}")
+        self._atomic_export(destination, writer)
+
     def import_backup(self, source: str | Path) -> tuple[int, int]:
-        with Path(source).open(encoding="utf-8-sig") as stream:
+        def unique_object(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError("Doppelte JSON-Felder im Backup.")
+                result[key] = value
+            return result
+        def reject_constant(value):
+            raise ValueError("Ungültiger JSON-Wert im Backup.")
+        with Path(source).open("rb") as stream:
+            if os.fstat(stream.fileno()).st_size > MAX_BACKUP_BYTES:
+                raise ValueError("Das JSON-Backup überschreitet 256 MiB.")
+            data = stream.read(MAX_BACKUP_BYTES + 1)
+            if len(data) > MAX_BACKUP_BYTES:
+                raise ValueError("Das JSON-Backup überschreitet 256 MiB.")
             try:
-                document = json.load(stream)
-            except (ValueError, UnicodeError) as error:
+                document = json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique_object, parse_constant=reject_constant)
+            except (ValueError, UnicodeError, RecursionError) as error:
                 raise ValueError("Die Backup-Datei konnte nicht gelesen werden.") from error
+            finally:
+                del data
         entries = decode_backup(document)
         added = skipped = 0
         with self.db:
@@ -265,6 +350,7 @@ def decode_backup(document: object) -> list[Booking]:
             if not isinstance(entry, dict) or not isinstance(entry.get("receipts"), list):
                 raise ValueError("Ungültige Buchung im Backup.")
             receipts = []
+            receipt_bytes = 0
             for receipt in entry["receipts"]:
                 if not isinstance(receipt, dict):
                     raise ValueError("Ungültiger Beleg im Backup.")
@@ -272,6 +358,9 @@ def decode_backup(document: object) -> list[Booking]:
                 if not isinstance(encoded, str) or len(encoded) > ((MAX_RECEIPT_BYTES + 2) // 3) * 4:
                     raise ValueError("Ungültige Beleggröße im Backup.")
                 data = base64.b64decode(encoded, validate=True)
+                receipt_bytes += len(data)
+                if receipt_bytes > MAX_BOOKING_RECEIPT_BYTES:
+                    raise ValueError("Pro Buchung sind insgesamt höchstens 100 MB an Belegen erlaubt.")
                 receipts.append(Receipt(receipt["id"], receipt["name"], receipt["type"], data))
             booking = validate_booking(Booking(entry["id"], entry["flow"], entry["cents"],
                                                entry["date"], entry["note"], tuple(receipts)))

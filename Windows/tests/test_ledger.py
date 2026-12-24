@@ -32,7 +32,7 @@ class LedgerTests(unittest.TestCase):
                 parse_cents(invalid)
 
     def test_persistence_update_delete(self):
-        image = Receipt(new_id(), "Foto.png", "image/png", b"pseudophoto")
+        image = Receipt(new_id(), "Foto.png", "image/png", b"\x89PNG\r\n\x1a\npseudophoto")
         pdf = Receipt(new_id(), "Rechnung.pdf", "application/pdf", b"%PDF-test")
         original = self.ledger.save(self.booking(receipts=(image, pdf)))
         expense = self.ledger.save(self.booking("expense", 301))
@@ -64,14 +64,14 @@ class LedgerTests(unittest.TestCase):
             other.close()
 
     def test_web_backup_merge(self):
-        receipt = Receipt(new_id(), "Bild.jpeg", "image/jpeg", b"\x00\xff\x07")
+        receipt = Receipt(new_id(), "Bild.jpeg", "image/jpeg", b"\xff\xd8\xff\x00\xff\x07")
         saved = self.ledger.save(self.booking(receipts=(receipt,)))
         backup = self.folder / "finance.json"
         self.ledger.export_backup(backup)
         exported = json.loads(backup.read_text(encoding="utf-8"))
         self.assertEqual(exported["format"], "finance-backup")
         self.assertEqual(exported["version"], 1)
-        self.assertEqual(exported["bookings"][0]["receipts"][0]["base64"], "AP8H")
+        self.assertEqual(exported["bookings"][0]["receipts"][0]["base64"], "/9j/AP8H")
         other = Ledger(self.folder / "import.sqlite3")
         try:
             self.assertEqual(other.import_backup(backup), (1, 0))

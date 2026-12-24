@@ -16,6 +16,16 @@ Die App speichert Buchungen und Belege in `%LOCALAPPDATA%\\Finance\\finance.sqli
 
 Über **Backup exportieren** alle Buchungen einschließlich Belegen als JSON sichern. Die Windows-App kann auch vorhandene Finance-JSON-Backups der Web-App importieren. Bestehende Buchungen mit identischer ID werden dabei nicht überschrieben; es gibt keine automatische Synchronisierung.
 
+### Sicherheit und Grenzen
+
+Die App speichert Daten lokal in SQLite. Sie verwendet parametrisierte SQL-Abfragen, atomare Exporte, geschützte Datenbank- und SQLite-Hilfsdateien, Größen- und Strukturprüfungen für JSON-Backups sowie eine einfache Dateikopfprüfung für Belege. Eine aussagekräftige Dateiendung allein reicht nicht aus. Beim Löschen überschreibt SQLite gelöschte Inhalte in normalen Tabellen, soweit dies vom Datenbankmechanismus unterstützt wird; dies ist keine Garantie für spurenfreie Löschung auf Datenträgern, in Backups oder in bereits erstellten Kopien.
+
+Je Beleg sind bis zu 20 MB, je Buchung insgesamt bis zu 100 MB zulässig. JSON-Backups sind auf 256 MiB beschränkt, um Speicherüberlastung zu begrenzen. Größere Datenbanken bei komplett geschlossener App über den vollständigen Datenordner separat und geschützt sichern. Alte Belege mit unpassender Dateisignatur werden nicht automatisch gelöscht, können aber beim erneuten Speichern oder Öffnen abgelehnt werden.
+
+Der Windows-Workflow enthält automatisierte Security-Regressionstests (SQL-Injection, manipulierte JSON-Daten, ID-Kollisionen, übergroße Eingaben, Dateiverknüpfungen, Pfade, Dateitypen, Datenbankintegrität) und prüft die installierten Python-Build-Pakete mit pip-audit auf bekannte Schwachstellen. Die verwendeten GitHub Actions sind auf feste Commit-SHAs referenziert; PyInstaller ist auf eine gepatchte Version aktualisiert.
+
+Die lokale Datenbank und JSON-Backups sind weiterhin nicht verschlüsselt, die EXE ist nicht digital signiert, und die App sollte **nicht als Administrator** ausgeführt werden. Die Dateikopfprüfung ersetzt keinen Schadsoftware-Scanner. Bilder und PDFs werden beim Öffnen in das Standardprogramm des Betriebssystems übergeben; nur vertrauenswürdige Dokumente öffnen. Automatisierte Tests und ein Abhängigkeits-Scan sind kein Nachweis vollständiger Lückenfreiheit.
+
 ### Windows-Entwicklung
 
 ```powershell

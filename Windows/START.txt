@@ -10,12 +10,17 @@ Finance – Mein Haushaltsbuch für Windows
 Die EXE ist für 64-Bit-Windows (x64) gebaut und nicht digital signiert.
 Windows kann deshalb beim ersten Start eine Sicherheitswarnung anzeigen.
 Prüfe, dass die Datei direkt aus deinem Finance-GitHub-Repository stammt.
+Starte die App als Standardbenutzer, nicht als Administrator.
 
 Ein vorhandenes Finance-JSON-Backup aus der Web-App lässt sich über
 "Backup importieren" übernehmen. Bestehende Buchungs-IDs werden nicht
 überschrieben. Regelmäßig ein Backup exportieren: Die Datenbank und Backups
 sind nicht zusätzlich durch ein App-Passwort verschlüsselt. Belege lassen
-sich im zugeordneten lokalen Windows-Programm öffnen.
+sich im zugeordneten lokalen Windows-Programm öffnen. Öffne nur Belege
+aus vertrauenswürdigen Quellen: Dateikopfprüfung ist kein Virenscanner.
+Je Buchung sind bis zu 100 MB Belege erlaubt. JSON-Backups sind auf 256 MiB
+begrenzt; für größere Datenbanken die App schließen und den vollständigen
+Datenordner separat und geschützt sichern.
 
 Für ein Update Finance schließen, die neue EXE entpacken und die alte EXE
 ersetzen. Die Buchungen bleiben im separaten Datenordner erhalten.
