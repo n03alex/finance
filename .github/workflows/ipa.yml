@@ -1,0 +1,62 @@
+name: iPhone IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'App/**'
+      - 'Finance.xcodeproj/**'
+      - '.github/workflows/ipa.yml'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native App für iPhone (ARM64) bauen
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -project Finance.xcodeproj -scheme Finance \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/finance-build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+      - name: Unsignierte IPA erstellen und prüfen
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/finance-build/Build/Products/Release-iphoneos/Finance.app"
+          test -d "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          PLATFORM=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$APP/Info.plist")
+          test "$PLATFORM" = iPhoneOS
+          EXE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
+          xcrun lipo -verify_arch arm64 "$APP/$EXE"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/ipa-output"
+          ditto "$APP" "$RUNNER_TEMP/ipa/Payload/Finance.app"
+          cd "$RUNNER_TEMP/ipa"
+          zip -q -r -y "$RUNNER_TEMP/ipa-output/Finance-unsigned.ipa" Payload
+          unzip -tq "$RUNNER_TEMP/ipa-output/Finance-unsigned.ipa"
+          unzip -Z -1 "$RUNNER_TEMP/ipa-output/Finance-unsigned.ipa" | grep -Fxq 'Payload/Finance.app/Info.plist'
+          cd "$RUNNER_TEMP/ipa-output"
+          shasum -a 256 Finance-unsigned.ipa > SHA256.txt
+          {
+            echo '## Native iPhone-App (iOS 17+)'
+            echo 'Finance-unsigned.ipa ist für echte iPhones gebaut, aber nicht mit einem Apple-Zertifikat signiert.'
+            echo 'Die Datei muss vor der Installation mit einer geeigneten Signatur und einem Provisioning-Profil versehen werden.'
+            echo 'Das Artefakt enthält ausschließlich App-Code, keine persönlichen Finanzdaten.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: IPA als temporäres Build-Artefakt speichern
+        uses: actions/upload-artifact@v4
+        with:
+          name: Finance-unsigned-IPA
+          path: |
+            ${{ runner.temp }}/ipa-output/Finance-unsigned.ipa
+            ${{ runner.temp }}/ipa-output/SHA256.txt
+          if-no-files-found: error
+          retention-days: 7

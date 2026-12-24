@@ -20,6 +20,12 @@ Unter **Settings → Pages** die Veröffentlichungsquelle **Deploy from a branch
 
 Ein persönliches Haushaltsbuch für das iPhone ab iOS 17. Die deutschsprachige SwiftUI-App führt Einnahmen und Ausgaben in Euro und zeigt den Saldo über alle erfassten Buchungen. Sie funktioniert offline. Buchungen und importierte Belege werden im App-Speicher des Geräts gespeichert.
 
+## Native App ohne eigenen Mac bauen
+
+Der GitHub-Actions-Workflow [iPhone IPA](../../actions/workflows/ipa.yml) erstellt eine unsignierte IPA für echte iPhones (ARM64, iOS 17 oder neuer). Über **Actions → iPhone IPA → Run workflow** kann der Build erneut gestartet werden. Nach einem erfolgreichen Lauf das Artefakt **Finance-unsigned-IPA** öffnen, ZIP-Datei entpacken und die Datei `Finance-unsigned.ipa` verwenden. Die Build-Artefakte sind sieben Tage verfügbar; bei diesem öffentlichen Repository sind sie auch für andere angemeldete GitHub-Nutzer zugänglich. Sie enthalten keine persönlichen Finanzdaten.
+
+**Wichtig:** iOS installiert keine unsignierte IPA direkt aus der Dateien-App. Die IPA muss vor dem Installieren mit einem für das Gerät geeigneten Apple-Zertifikat und Provisioning-Profil signiert werden (z. B. über eine Sideloading-Lösung). Für den offiziellen TestFlight-Weg ist ein eigener, entsprechend signierter und zu App Store Connect hochgeladener Build notwendig. Die IPA ist nicht mit der PWA verknüpft; deren gespeicherte Buchungen werden nicht automatisch übernommen.
+
 ## Auf dem iPhone starten
 
 1. Dieses Repository auf einem Mac mit Xcode 16 oder neuer klonen und `Finance.xcodeproj` öffnen.
